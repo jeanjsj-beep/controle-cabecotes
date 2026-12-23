@@ -136,6 +136,15 @@ class CabecoteResponse(CabecoteBase):
     lapidacao_status_retrabalho: Optional[str] = None
     lapidacao_trocou_valvula: Optional[bool] = False
     lapidacao_trocou_sede: Optional[bool] = False
+    lapidacao_condenado: Optional[bool] = False
+    lapidacao_cota_e_exaustao: Optional[float] = None
+    lapidacao_cota_e_admissao: Optional[float] = None
+    lapidacao_cota_d_guia_exaustao: Optional[float] = None
+    lapidacao_cota_d_valvula_exaustao: Optional[float] = None
+    lapidacao_cota_d_folga_exaustao: Optional[float] = None
+    lapidacao_cota_d_guia_admissao: Optional[float] = None
+    lapidacao_cota_d_valvula_admissao: Optional[float] = None
+    lapidacao_cota_d_folga_admissao: Optional[float] = None
     lapidacao_medida_entrada: Optional[float] = None
     lapidacao_medida_saida: Optional[float] = None
     lapidacao_data: Optional[datetime] = None
@@ -252,6 +261,13 @@ class LapidacaoInput(BaseModel):
     ]  # "APR" ou "REP"
     trocou_valvula: Optional[bool] = False
     trocou_sede: Optional[bool] = False
+    condenado: Optional[bool] = False
+    cota_e_exaustao: Optional[Medida] = None
+    cota_e_admissao: Optional[Medida] = None
+    cota_d_guia_exaustao: Optional[Medida] = None
+    cota_d_valvula_exaustao: Optional[Medida] = None
+    cota_d_guia_admissao: Optional[Medida] = None
+    cota_d_valvula_admissao: Optional[Medida] = None
     operador: Texto(80, 1)
 
 class MontagemInput(BaseModel):

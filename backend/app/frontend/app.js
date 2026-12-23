@@ -100,7 +100,7 @@ const ROOM_CONFIGS = {
     JATEAMENTO:    { title: "Jateamento",            icon: "💨", nav: "jateamento",    desc: "Jateamento abrasivo, foto e confirmação" },
     ESTANQUEIDADE: { title: "Estanqueidade",         icon: "💧", nav: "estanqueidade", desc: "Teste de pressão aplicada, foto e checkbox" },
     FACEAMENTO:    { title: "Faceamento (Retífica)", icon: "📐", nav: "faceamento",    desc: "Medida inicial e medida final da face" },
-    LAPIDACAO:     { title: "Lapidação & Vácuo",     icon: "💎", nav: "lapidacao",     desc: "Confirmação do vácuo (APR/REP) e retrabalho" },
+    LAPIDACAO:     { title: "Lapidação & Vácuo",     icon: "💎", nav: "lapidacao",     desc: "Vácuo (APR/REP), Cota E (Aloj. Sede) e Cota D (Folga)" },
     MONTAGEM:      { title: "Montagem",              icon: "🔧", nav: "montagem",      desc: "Válvula, Sede, Guia e Cota C (Exaustão / Admissão)" },
     QUALIDADE:     { title: "Qualidade & Relatório", icon: "🛡️", nav: "qualidade",     desc: "Fotos de inspeção e emissão do relatório PDF" },
     PINTURA:       { title: "Pintura",               icon: "🎨", nav: "pintura",       desc: "Acabamento final e registro fotográfico" },
@@ -338,7 +338,7 @@ function navigate(screenName) {
         jateamento:    { title: "💨 Posto de Jateamento", subtitle: "Registro de foto e checkbox de confirmação do jateamento" },
         estanqueidade: { title: "💧 Posto de Estanqueidade", subtitle: "Registro de foto, checkbox e pressão aplicada no cabeçote" },
         faceamento:    { title: "📐 Posto de Faceamento", subtitle: "Registro de Medida Inicial e Medida Final" },
-        lapidacao:     { title: "💎 Posto de Lapidação & Vácuo", subtitle: "Confirmação do vácuo (APR / REP) e retrabalho de Válvula / Sede" },
+        lapidacao:     { title: "💎 Posto de Lapidação & Vácuo", subtitle: "Vácuo (APR / REP), Cota E (Alojamento Sede) e Cota D (Folga Válvula/Guia)" },
         montagem:      { title: "🔧 Posto de Montagem", subtitle: "Checklist de Válvula, Sede, Guia e Cota C (Exaustão e Admissão — mín. 2 mm)" },
         qualidade:     { title: "🛡️ Controle de Qualidade", subtitle: "Fotos da inspeção e salvamento do Relatório Técnico Individual" },
         pintura:       { title: "🎨 Posto de Pintura", subtitle: "Registro fotográfico da pintura e envio para expedição" },
@@ -681,8 +681,21 @@ async function openSalaModal(etapaKey) {
             if (p.jateamento_concluido) params.push("💨 Jateamento Ok");
             if (p.estanqueidade_concluida) params.push(`💧 Estanq: ${p.estanqueidade_pressao || ''}bar`);
             if (p.face_concluido) params.push(`📐 Face: ${p.face_altura_entrada}➔${p.face_altura_saida}mm`);
-            if (p.lapidacao_concluida) params.push(`💎 Vácuo: ${p.lapidacao_confirmacao_vacuo || 'APR'}`);
-            else if (p.lapidacao_status_retrabalho) params.push(`⚠️ Lapidação: ${p.lapidacao_status_retrabalho}`);
+            if (p.lapidacao_concluida) {
+                const extrasLap = [];
+                if (p.lapidacao_cota_e_exaustao != null && p.lapidacao_cota_e_admissao != null) {
+                    extrasLap.push(`Cota E: Ex ${Number(p.lapidacao_cota_e_exaustao).toFixed(2)}/Ad ${Number(p.lapidacao_cota_e_admissao).toFixed(2)}mm`);
+                }
+                if (p.lapidacao_cota_d_folga_exaustao != null && p.lapidacao_cota_d_folga_admissao != null) {
+                    extrasLap.push(`Folga: Ex ${Number(p.lapidacao_cota_d_folga_exaustao).toFixed(3)}/Ad ${Number(p.lapidacao_cota_d_folga_admissao).toFixed(3)}mm`);
+                }
+                const sufixoLap = extrasLap.length ? ` (${extrasLap.join(", ")})` : "";
+                params.push(`💎 Vácuo: ${p.lapidacao_confirmacao_vacuo || 'APR'}${sufixoLap}`);
+            } else if (p.lapidacao_condenado) {
+                params.push("🚨 Lapidação: CONDENADO");
+            } else if (p.lapidacao_status_retrabalho) {
+                params.push(`⚠️ Lapidação: ${p.lapidacao_status_retrabalho}`);
+            }
             if (p.montagem_concluida) {
                 const cotaInfo = (p.montagem_cota_c_exaustao != null && p.montagem_cota_c_admissao != null)
                     ? ` (Cota C: Ex ${Number(p.montagem_cota_c_exaustao).toFixed(2)}mm / Ad ${Number(p.montagem_cota_c_admissao).toFixed(2)}mm)`
@@ -1428,12 +1441,111 @@ async function salvarFaceamento() {
     }
 }
 
-// 5. Ações Lapidação (Confirmação do Vácuo APR / REP + Fluxo Trocar Válvula -> Testar -> Trocar Sede)
+// 5. Ações Lapidação (Confirmação do Vácuo APR / REP + Cota E + Cota D + Retrabalho / Condenação)
+const COTA_E_MAX_EXAUSTAO = 54.08;
+const COTA_E_MAX_ADMISSAO = 58.07;
+
 function selecionarVacuoOption(val) {
     const radios = document.getElementsByName("lap-vacuo-radio");
     radios.forEach(r => { r.checked = (r.value === val); });
     document.getElementById("label-vacuo-apr").classList.toggle("selected", val === "APR");
     document.getElementById("label-vacuo-rep").classList.toggle("selected", val === "REP");
+}
+
+function parseOptionalFloatInput(id) {
+    const el = document.getElementById(id);
+    if (!el) return null;
+    const txt = el.value.trim();
+    if (txt === "") return null;
+    const val = parseFloat(txt);
+    return isNaN(val) ? NaN : val;
+}
+
+function validarCotaELapidacao() {
+    const inputEx = document.getElementById("lap-cota-e-exaustao");
+    const inputAd = document.getElementById("lap-cota-e-admissao");
+    const alerta = document.getElementById("lap-cota-e-alerta");
+    if (!inputEx || !inputAd || !alerta) return { fora: false, exFora: false, adFora: false };
+
+    const numEx = parseOptionalFloatInput("lap-cota-e-exaustao");
+    const numAd = parseOptionalFloatInput("lap-cota-e-admissao");
+
+    const exFora = numEx !== null && !isNaN(numEx) && numEx > COTA_E_MAX_EXAUSTAO;
+    const adFora = numAd !== null && !isNaN(numAd) && numAd > COTA_E_MAX_ADMISSAO;
+
+    inputEx.classList.toggle("input-invalid", exFora);
+    inputAd.classList.toggle("input-invalid", adFora);
+
+    if (exFora || adFora) {
+        const detalhes = [];
+        if (exFora) detalhes.push(`Exaustão (${numEx.toFixed(2)} mm > máx. 54,08 mm)`);
+        if (adFora) detalhes.push(`Admissão (${numAd.toFixed(2)} mm > máx. 58,07 mm)`);
+        alerta.textContent = `🚨 Interferência fora de especificação em: ${detalhes.join(" e ")}. Não é permitido aprovar (APR) — reprove ou marque "Condenar Peça" abaixo.`;
+        alerta.style.display = "block";
+        return { fora: true, exFora, adFora };
+    }
+
+    alerta.textContent = "";
+    alerta.style.display = "none";
+    return { fora: false, exFora: false, adFora: false };
+}
+
+function calcularCotaDLapidacao() {
+    const alerta = document.getElementById("lap-cota-d-alerta");
+    const erros = [];
+
+    const lados = [
+        { nome: "Exaustão", guiaId: "lap-cota-d-guia-ex", valvId: "lap-cota-d-valvula-ex", boxId: "lap-cota-d-folga-ex" },
+        { nome: "Admissão", guiaId: "lap-cota-d-guia-ad", valvId: "lap-cota-d-valvula-ad", boxId: "lap-cota-d-folga-ad" }
+    ];
+
+    lados.forEach(lado => {
+        const elGuia = document.getElementById(lado.guiaId);
+        const elValv = document.getElementById(lado.valvId);
+        const box = document.getElementById(lado.boxId);
+        if (!elGuia || !elValv || !box) return;
+
+        const guia = parseOptionalFloatInput(lado.guiaId);
+        const valv = parseOptionalFloatInput(lado.valvId);
+
+        elGuia.classList.remove("input-invalid");
+        elValv.classList.remove("input-invalid");
+        box.classList.remove("valid", "invalid");
+
+        if (guia !== null && valv !== null && !isNaN(guia) && !isNaN(valv)) {
+            const folga = guia - valv;
+            if (folga < 0) {
+                elGuia.classList.add("input-invalid");
+                elValv.classList.add("input-invalid");
+                box.classList.add("invalid");
+                box.textContent = `${folga.toFixed(3)} mm (Inválido)`;
+                erros.push(`${lado.nome} (Ø Guia < Ø Válvula)`);
+            } else {
+                box.classList.add("valid");
+                box.textContent = `${folga.toFixed(3)} mm`;
+            }
+        } else {
+            box.textContent = "—";
+        }
+    });
+
+    if (alerta) {
+        if (erros.length > 0) {
+            alerta.textContent = `⚠️ Cota D inválida em: ${erros.join(" e ")}. O diâmetro do guia deve ser maior ou igual ao diâmetro da válvula.`;
+            alerta.style.display = "block";
+            return false;
+        }
+        alerta.textContent = "";
+        alerta.style.display = "none";
+    }
+    return true;
+}
+
+function toggleLapidacaoCondenado(chk) {
+    if (chk.checked) {
+        selecionarVacuoOption("REP");
+        showToast("Atenção: A condenação descartará a peça e gerará alerta de reposição.", "warning");
+    }
 }
 
 function abrirLapidacaoModal(cabecoteOrId) {
@@ -1443,6 +1555,17 @@ function abrirLapidacaoModal(cabecoteOrId) {
 
     document.getElementById("lap-trocou-valvula").checked = Boolean(cabecote.lapidacao_trocou_valvula);
     document.getElementById("lap-trocou-sede").checked = Boolean(cabecote.lapidacao_trocou_sede);
+    document.getElementById("lap-condenado").checked = false;
+
+    document.getElementById("lap-cota-e-exaustao").value = cabecote.lapidacao_cota_e_exaustao != null ? cabecote.lapidacao_cota_e_exaustao : "";
+    document.getElementById("lap-cota-e-admissao").value = cabecote.lapidacao_cota_e_admissao != null ? cabecote.lapidacao_cota_e_admissao : "";
+    document.getElementById("lap-cota-d-guia-ex").value = cabecote.lapidacao_cota_d_guia_exaustao != null ? cabecote.lapidacao_cota_d_guia_exaustao : "";
+    document.getElementById("lap-cota-d-valvula-ex").value = cabecote.lapidacao_cota_d_valvula_exaustao != null ? cabecote.lapidacao_cota_d_valvula_exaustao : "";
+    document.getElementById("lap-cota-d-guia-ad").value = cabecote.lapidacao_cota_d_guia_admissao != null ? cabecote.lapidacao_cota_d_guia_admissao : "";
+    document.getElementById("lap-cota-d-valvula-ad").value = cabecote.lapidacao_cota_d_valvula_admissao != null ? cabecote.lapidacao_cota_d_valvula_admissao : "";
+    validarCotaELapidacao();
+    calcularCotaDLapidacao();
+
     document.getElementById("lap-operador").value = currentUser ? currentUser.nome_completo : "";
 
     const banner = document.getElementById("lapidacao-retrabalho-banner");
@@ -1480,7 +1603,37 @@ async function salvarLapidacao() {
     const confirmacao_vacuo = selectedRadio ? selectedRadio.value : "APR";
     const trocou_valvula = document.getElementById("lap-trocou-valvula").checked;
     const trocou_sede = document.getElementById("lap-trocou-sede").checked;
+    const condenado = document.getElementById("lap-condenado").checked;
     const operador = document.getElementById("lap-operador").value.trim();
+
+    const cota_e_exaustao = parseOptionalFloatInput("lap-cota-e-exaustao");
+    const cota_e_admissao = parseOptionalFloatInput("lap-cota-e-admissao");
+    const cota_d_guia_exaustao = parseOptionalFloatInput("lap-cota-d-guia-ex");
+    const cota_d_valvula_exaustao = parseOptionalFloatInput("lap-cota-d-valvula-ex");
+    const cota_d_guia_admissao = parseOptionalFloatInput("lap-cota-d-guia-ad");
+    const cota_d_valvula_admissao = parseOptionalFloatInput("lap-cota-d-valvula-ad");
+
+    if (!calcularCotaDLapidacao()) {
+        return showToast("Corrija a Cota D: o diâmetro do guia deve ser maior ou igual ao diâmetro da válvula.", "error");
+    }
+
+    if (!condenado && confirmacao_vacuo === "APR") {
+        if (cota_e_exaustao === null || isNaN(cota_e_exaustao) || cota_e_admissao === null || isNaN(cota_e_admissao)) {
+            return showToast("Informe a Cota E (Alojamento Sede) de Exaustão e Admissão para aprovar.", "warning");
+        }
+        const statusCotaE = validarCotaELapidacao();
+        if (statusCotaE.fora) {
+            return showToast("Cota E fora de interferência (Exaustão máx. 54,08 mm / Admissão máx. 58,07 mm). Não é possível aprovar — reprove ou condene a peça.", "error");
+        }
+        if (
+            cota_d_guia_exaustao === null || isNaN(cota_d_guia_exaustao) ||
+            cota_d_valvula_exaustao === null || isNaN(cota_d_valvula_exaustao) ||
+            cota_d_guia_admissao === null || isNaN(cota_d_guia_admissao) ||
+            cota_d_valvula_admissao === null || isNaN(cota_d_valvula_admissao)
+        ) {
+            return showToast("Informe os diâmetros de Guia e Válvula (Exaustão e Admissão) para cálculo da Cota D.", "warning");
+        }
+    }
 
     if (!operador) return showToast("Informe o operador responsável.", "warning");
 
@@ -1489,17 +1642,26 @@ async function salvarLapidacao() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                confirmacao_vacuo,
+                confirmacao_vacuo: condenado ? "REP" : confirmacao_vacuo,
                 trocou_valvula,
                 trocou_sede,
+                condenado,
+                cota_e_exaustao: isNaN(cota_e_exaustao) ? null : cota_e_exaustao,
+                cota_e_admissao: isNaN(cota_e_admissao) ? null : cota_e_admissao,
+                cota_d_guia_exaustao: isNaN(cota_d_guia_exaustao) ? null : cota_d_guia_exaustao,
+                cota_d_valvula_exaustao: isNaN(cota_d_valvula_exaustao) ? null : cota_d_valvula_exaustao,
+                cota_d_guia_admissao: isNaN(cota_d_guia_admissao) ? null : cota_d_guia_admissao,
+                cota_d_valvula_admissao: isNaN(cota_d_valvula_admissao) ? null : cota_d_valvula_admissao,
                 operador
             })
         });
 
         if (res.ok) {
             const updated = await res.json();
-            if (confirmacao_vacuo === "APR") {
-                showToast("Vácuo APROVADO (APR)! Peça avançou para a próxima etapa.");
+            if (condenado) {
+                showToast("Peça condenada na Lapidação! Notificação de reposição gerada.", "warning");
+            } else if (confirmacao_vacuo === "APR") {
+                showToast("Lapidação APROVADA (APR)! Peça avançou para a próxima etapa.");
             } else if (updated.lapidacao_status_retrabalho === "TROCAR_VALVULA") {
                 showToast("Vácuo REPROVADO! Orientação: Trocar Válvula e Testar novamente.", "warning");
             } else {
@@ -1507,6 +1669,10 @@ async function salvarLapidacao() {
             }
             closeModal("modal-lapidacao");
             loadEtapaList('LAPIDACAO', 'lapidacao-list');
+        } else {
+            const errData = await res.json().catch(() => ({}));
+            const msg = typeof errData.detail === "string" ? errData.detail : "Erro ao salvar lapidação.";
+            showToast(msg, "error");
         }
     } catch (err) {
         showToast("Erro ao salvar lapidação.", "error");
@@ -2041,7 +2207,10 @@ async function abrirRelatorioIndividualModal(cabecoteId) {
                     <!-- 5. Lapidação -->
                     <div style="border:1px solid #cbd5e1; border-radius:8px; padding:10px;">
                         <div style="font-weight:700; color:#0f172a; margin-bottom:4px;">5. LAPIDAÇÃO & TESTE DE VÁCUO</div>
-                        <div><strong>Confirmação do Vácuo:</strong> ${et.lapidacao?.confirmacao_vacuo === 'APR' ? '✅ APR (Aprovado)' : (et.lapidacao?.confirmacao_vacuo === 'REP' ? '❌ REP (Reprovado)' : '—')}</div>
+                        <div><strong>Confirmação do Vácuo:</strong> ${et.lapidacao?.condenado ? '🚨 CONDENADO (Interferência fora / Irrecuperável)' : (et.lapidacao?.confirmacao_vacuo === 'APR' ? '✅ APR (Aprovado)' : (et.lapidacao?.confirmacao_vacuo === 'REP' ? '❌ REP (Reprovado)' : '—'))}</div>
+                        <div><strong>Cota E (Aloj. Sede):</strong> Exaustão: ${escapeHtml(et.lapidacao?.cota_e_exaustao != null ? Number(et.lapidacao.cota_e_exaustao).toFixed(2) + ' mm (máx. 54,08)' : '—')} &nbsp;|&nbsp; Admissão: ${escapeHtml(et.lapidacao?.cota_e_admissao != null ? Number(et.lapidacao.cota_e_admissao).toFixed(2) + ' mm (máx. 58,07)' : '—')}</div>
+                        <div><strong>Cota D (Folga Exaustão):</strong> ${escapeHtml(et.lapidacao?.cota_d_folga_exaustao != null ? `Guia ${Number(et.lapidacao.cota_d_guia_exaustao).toFixed(3)} − Válv. ${Number(et.lapidacao.cota_d_valvula_exaustao).toFixed(3)} = ${Number(et.lapidacao.cota_d_folga_exaustao).toFixed(3)} mm` : '—')}</div>
+                        <div><strong>Cota D (Folga Admissão):</strong> ${escapeHtml(et.lapidacao?.cota_d_folga_admissao != null ? `Guia ${Number(et.lapidacao.cota_d_guia_admissao).toFixed(3)} − Válv. ${Number(et.lapidacao.cota_d_valvula_admissao).toFixed(3)} = ${Number(et.lapidacao.cota_d_folga_admissao).toFixed(3)} mm` : '—')}</div>
                         <div><strong>Histórico Retrabalho:</strong> Trocou Válvula: ${et.lapidacao?.trocou_valvula ? 'Sim' : 'Não'} | Trocou Sede: ${et.lapidacao?.trocou_sede ? 'Sim' : 'Não'}</div>
                         <div><strong>Operador:</strong> ${escapeHtml(et.lapidacao?.operador || '—')} (${escapeHtml(et.lapidacao?.data || '—')})</div>
                     </div>
