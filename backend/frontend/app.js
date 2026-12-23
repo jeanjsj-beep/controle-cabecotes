@@ -42,6 +42,80 @@ function getCookieValue(name) {
 
 // Interceptador Global de Fetch com Cookie Seguro HttpOnly e Anti-CSRF
 const _originalFetch = window.fetch.bind(window);
+
+// --- AUTO-ATUALIZAÇÃO FORÇADA PARA ÚLTIMA VERSÃO (CONTRA CACHE DE CELULAR / iOS SAFARI) ---
+(function configurarAutoAtualizacaoVersao() {
+    // Limpa parâmetro temporário ?_v= da URL após recarregamento forçado
+    try {
+        const curUrl = new URL(window.location.href);
+        if (curUrl.searchParams.has("_v")) {
+            curUrl.searchParams.delete("_v");
+            window.history.replaceState({}, "", curUrl.pathname + curUrl.search + curUrl.hash);
+        }
+    } catch (_) {}
+
+    const metaVer = document.querySelector('meta[name="scrc-version"]');
+    const LOADED_APP_VERSION = metaVer ? (metaVer.getAttribute("content") || "").trim() : "";
+    let ultimaChecagemMs = 0;
+
+    async function verificarAtualizacaoVersao(forcar = false) {
+        const agora = Date.now();
+        if (!forcar && (agora - ultimaChecagemMs) < 15000) return;
+        ultimaChecagemMs = agora;
+
+        try {
+            const res = await _originalFetch(`${API_BASE}/version?_t=${agora}`, {
+                method: "GET",
+                cache: "no-store",
+                credentials: "same-origin",
+                headers: { "Cache-Control": "no-cache" }
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            const serverVersion = data && data.version ? String(data.version).trim() : "";
+            if (!serverVersion) return;
+
+            const jaRecarregouPara = sessionStorage.getItem("scrc_reloaded_version");
+            if (serverVersion !== LOADED_APP_VERSION && jaRecarregouPara !== serverVersion) {
+                sessionStorage.setItem("scrc_reloaded_version", serverVersion);
+                try { localStorage.setItem("scrc_app_version", serverVersion); } catch (_) {}
+
+                // Limpa caches de Service Worker / Cache API se existirem
+                if ("caches" in window) {
+                    try {
+                        const keys = await caches.keys();
+                        await Promise.all(keys.map(k => caches.delete(k)));
+                    } catch (_) {}
+                }
+
+                const nextUrl = new URL(window.location.href);
+                nextUrl.searchParams.set("_v", serverVersion);
+                window.location.replace(nextUrl.toString());
+                return;
+            }
+
+            try { localStorage.setItem("scrc_app_version", serverVersion); } catch (_) {}
+        } catch (_) {}
+    }
+
+    // Verifica imediatamente ao abrir a página
+    verificarAtualizacaoVersao(true);
+
+    // Verifica ao restaurar do bfcache (muito comum no Safari iOS / Chrome Mobile)
+    window.addEventListener("pageshow", (event) => {
+        if (event.persisted) {
+            verificarAtualizacaoVersao(true);
+        }
+    });
+
+    // Verifica sempre que o usuário volta para a aba/app no celular
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            verificarAtualizacaoVersao(false);
+        }
+    });
+    window.addEventListener("focus", () => verificarAtualizacaoVersao(false));
+})();
 window.fetch = async function(url, options = {}) {
     options.headers = options.headers || {};
     options.credentials = "same-origin";
@@ -108,10 +182,22 @@ const ROOM_CONFIGS = {
     CONDENADO:     { title: "Peças Condenadas",      icon: "⚠️", nav: "recebimento",   desc: "Peças reprovadas aguardando reposição" }
 };
 
-// Utilitários de Modal
+// Utilitários de Modal (com portal para document.body e bloqueio de rolagem no fundo para mobile/iOS)
+function atualizarTravaRolagemModal() {
+    const temModalAberto = document.querySelector(".modal.active") !== null;
+    document.body.classList.toggle("modal-open", temModalAberto);
+}
+
 function openModal(id) {
     const modal = document.getElementById(id);
-    if (modal) modal.classList.add("active");
+    if (!modal) return;
+    if (modal.parentElement !== document.body) {
+        document.body.appendChild(modal);
+    }
+    modal.classList.add("active");
+    const bodyEl = modal.querySelector(".modal-body");
+    if (bodyEl) bodyEl.scrollTop = 0;
+    atualizarTravaRolagemModal();
 }
 
 function closeModal(id) {
@@ -121,6 +207,7 @@ function closeModal(id) {
     }
     const modal = document.getElementById(id);
     if (modal) modal.classList.remove("active");
+    atualizarTravaRolagemModal();
 }
 
 // Impressão dedicada (Ficha Física ou Relatório Individual PDF)

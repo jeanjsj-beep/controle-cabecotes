@@ -1,8 +1,9 @@
 from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, Response, JSONResponse, RedirectResponse, HTMLResponse
 from sqlalchemy.orm import Session
 import datetime
+import hashlib
 import os
 import sys
 import base64
@@ -422,17 +423,56 @@ def get_uploaded_file(filename: str, db: Session = Depends(get_db)):
 
 
 _NO_CACHE_HEADERS = {
-    "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+    "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0",
+    "CDN-Cache-Control": "no-store",
+    "Vercel-CDN-Cache-Control": "no-store",
+    "Surrogate-Control": "no-store",
     "Pragma": "no-cache",
     "Expires": "0",
 }
+
+
+def _calcular_versao_build() -> str:
+    h = hashlib.sha256()
+    commit = (os.getenv("VERCEL_GIT_COMMIT_SHA") or os.getenv("VERCEL_DEPLOYMENT_ID") or "").strip()
+    if commit:
+        h.update(commit.encode("utf-8"))
+    for fname in ("index.html", "style.css", "app.js"):
+        fpath = os.path.join(FRONTEND_DIR, fname)
+        if os.path.exists(fpath):
+            try:
+                with open(fpath, "rb") as fh:
+                    h.update(fh.read())
+            except Exception:
+                pass
+    return h.hexdigest()[:12]
+
+
+APP_BUILD_VERSION = _calcular_versao_build()
+
+
+@app.get("/api/version")
+def get_app_version():
+    return JSONResponse(content={"version": APP_BUILD_VERSION}, headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/")
 def read_root():
     index_path = os.path.join(FRONTEND_DIR, "index.html")
     if os.path.exists(index_path):
-        return FileResponse(index_path, headers=_NO_CACHE_HEADERS)
+        try:
+            with open(index_path, "r", encoding="utf-8") as fh:
+                html = fh.read()
+            html = re.sub(r'(/style\.css)(\?v=[^"\']*)?', rf'\1?v={APP_BUILD_VERSION}', html)
+            html = re.sub(r'(/app\.js)(\?v=[^"\']*)?', rf'\1?v={APP_BUILD_VERSION}', html)
+            meta_tag = f'<meta name="scrc-version" content="{APP_BUILD_VERSION}">'
+            if 'name="scrc-version"' in html:
+                html = re.sub(r'<meta\s+name="scrc-version"\s+content="[^"]*">', meta_tag, html)
+            else:
+                html = html.replace("</head>", f"    {meta_tag}\n</head>", 1)
+            return HTMLResponse(content=html, headers=_NO_CACHE_HEADERS)
+        except Exception:
+            return FileResponse(index_path, headers=_NO_CACHE_HEADERS)
     return {"message": "SCRC API Online. Frontend index.html não localizado."}
 
 
