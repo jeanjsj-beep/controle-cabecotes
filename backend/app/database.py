@@ -136,6 +136,17 @@ def get_db():
 _COLUNAS_MIGRACAO = [
     ("usuarios", "token_version", "INTEGER NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
     ("usuarios", "must_change_password", "BOOLEAN NOT NULL DEFAULT 0", "BOOLEAN NOT NULL DEFAULT FALSE"),
+    ("cabecotes", "montagem_cota_c_exaustao", "REAL", "DOUBLE PRECISION"),
+    ("cabecotes", "montagem_cota_c_admissao", "REAL", "DOUBLE PRECISION"),
+    ("cabecotes", "lapidacao_condenado", "BOOLEAN NOT NULL DEFAULT 0", "BOOLEAN NOT NULL DEFAULT FALSE"),
+    ("cabecotes", "lapidacao_cota_e_exaustao", "REAL", "DOUBLE PRECISION"),
+    ("cabecotes", "lapidacao_cota_e_admissao", "REAL", "DOUBLE PRECISION"),
+    ("cabecotes", "lapidacao_cota_d_guia_exaustao", "REAL", "DOUBLE PRECISION"),
+    ("cabecotes", "lapidacao_cota_d_valvula_exaustao", "REAL", "DOUBLE PRECISION"),
+    ("cabecotes", "lapidacao_cota_d_folga_exaustao", "REAL", "DOUBLE PRECISION"),
+    ("cabecotes", "lapidacao_cota_d_guia_admissao", "REAL", "DOUBLE PRECISION"),
+    ("cabecotes", "lapidacao_cota_d_valvula_admissao", "REAL", "DOUBLE PRECISION"),
+    ("cabecotes", "lapidacao_cota_d_folga_admissao", "REAL", "DOUBLE PRECISION"),
 ]
 
 

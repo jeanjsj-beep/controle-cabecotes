@@ -106,9 +106,18 @@ class Cabecote(Base):
     lapidacao_concluida = Column(Boolean, default=False)
     lapidacao_confirmacao_vacuo = Column(String, nullable=True) # 'APR' ou 'REP'
     lapidacao_tentativas_reprovadas = Column(Integer, default=0) # 0 = normal, 1 = Trocar Válvula e Testar, >=2 = Trocar Sede
-    lapidacao_status_retrabalho = Column(String, nullable=True) # 'TROCAR_VALVULA', 'TROCAR_SEDE', 'APROVADO'
+    lapidacao_status_retrabalho = Column(String, nullable=True) # 'TROCAR_VALVULA', 'TROCAR_SEDE', 'APROVADO', 'CONDENADO'
     lapidacao_trocou_valvula = Column(Boolean, default=False)
     lapidacao_trocou_sede = Column(Boolean, default=False)
+    lapidacao_condenado = Column(Boolean, default=False)
+    lapidacao_cota_e_exaustao = Column(Float, nullable=True) # Cota E Alojamento Sede Exaustão (mm, máx. 54,08mm)
+    lapidacao_cota_e_admissao = Column(Float, nullable=True) # Cota E Alojamento Sede Admissão (mm, máx. 58,07mm)
+    lapidacao_cota_d_guia_exaustao = Column(Float, nullable=True) # Cota D Diâmetro Guia Exaustão (mm)
+    lapidacao_cota_d_valvula_exaustao = Column(Float, nullable=True) # Cota D Diâmetro Válvula Exaustão (mm)
+    lapidacao_cota_d_folga_exaustao = Column(Float, nullable=True) # Cota D Folga Exaustão = Guia - Válvula (mm)
+    lapidacao_cota_d_guia_admissao = Column(Float, nullable=True) # Cota D Diâmetro Guia Admissão (mm)
+    lapidacao_cota_d_valvula_admissao = Column(Float, nullable=True) # Cota D Diâmetro Válvula Admissão (mm)
+    lapidacao_cota_d_folga_admissao = Column(Float, nullable=True) # Cota D Folga Admissão = Guia - Válvula (mm)
     lapidacao_medida_entrada = Column(Float, nullable=True)
     lapidacao_medida_saida = Column(Float, nullable=True)
     lapidacao_data = Column(DateTime, nullable=True)
@@ -122,6 +131,8 @@ class Cabecote(Base):
     montagem_sede_admissao = Column(Boolean, default=False)
     montagem_guia_exaustao = Column(Boolean, default=False)
     montagem_guia_admissao = Column(Boolean, default=False)
+    montagem_cota_c_exaustao = Column(Float, nullable=True) # Cota C: Distância Cabeçote-Válvula Exaustão (mm, mín. 2mm)
+    montagem_cota_c_admissao = Column(Float, nullable=True) # Cota C: Distância Cabeçote-Válvula Admissão (mm, mín. 2mm)
     montagem_data = Column(DateTime, nullable=True)
     montagem_operador = Column(String, nullable=True)
 

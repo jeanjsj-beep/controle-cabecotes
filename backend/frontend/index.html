@@ -790,7 +790,7 @@
                 <div class="panel glass">
                     <div class="panel-header">
                         <h3>💎 Posto de Lapidação & Teste de Vácuo</h3>
-                        <span>Confirmação do Vácuo (APR / REP) — Se Reprovado: 1º Trocar Válvula e Testar | 2º Reprovou: Trocar Sede</span>
+                        <span>Vácuo (APR / REP), Cota E (Alojamento Sede: Ex ≤ 54,08 mm | Ad ≤ 58,07 mm) e Cota D (Folga Válvula/Guia)</span>
                     </div>
                     <div class="panel-body">
                         <div class="table-responsive">
@@ -812,9 +812,9 @@
 
                 <!-- Modal: Registrar Lapidação -->
                 <div id="modal-lapidacao" class="modal">
-                    <div class="modal-content glass" style="max-width: 560px;">
+                    <div class="modal-content glass" style="max-width: 620px;">
                         <div class="modal-header">
-                            <h3>💎 Lapidação — Confirmação do Vácuo</h3>
+                            <h3>💎 Lapidação — Vácuo, Cota E e Cota D</h3>
                             <button class="close-btn" onclick="closeModal('modal-lapidacao')">&times;</button>
                         </div>
                         <div class="modal-body">
@@ -834,7 +834,63 @@
                                 </div>
                             </div>
 
-                            <div style="background: rgba(255,255,255,0.03); padding: 14px; border-radius: 8px; border: 1px solid var(--border-glass); margin-bottom: 18px;">
+                            <!-- COTA E: Alojamento Sede -->
+                            <div class="montagem-group-card">
+                                <div class="montagem-group-title">📐 COTA E — Alojamento da Sede (Interferência)</div>
+                                <div class="montagem-cota-hint">Limites máximos: <strong>Exaustão ≤ 54,08 mm</strong> &nbsp;|&nbsp; <strong>Admissão ≤ 58,07 mm</strong>. Passou desses valores, a interferência está fora.</div>
+                                <div class="montagem-check-row">
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label for="lap-cota-e-exaustao">Exaustão (mm) — máx. 54,08 *</label>
+                                        <input type="number" step="0.01" min="0" max="1000" id="lap-cota-e-exaustao" placeholder="Máx. 54.08" oninput="validarCotaELapidacao()">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label for="lap-cota-e-admissao">Admissão (mm) — máx. 58,07 *</label>
+                                        <input type="number" step="0.01" min="0" max="1000" id="lap-cota-e-admissao" placeholder="Máx. 58.07" oninput="validarCotaELapidacao()">
+                                    </div>
+                                </div>
+                                <div id="lap-cota-e-alerta" class="montagem-cota-alerta" style="display:none;"></div>
+                            </div>
+
+                            <!-- COTA D: Folga entre Válvula e Guia -->
+                            <div class="montagem-group-card">
+                                <div class="montagem-group-title">📏 COTA D — Folga entre Válvula e Guia</div>
+                                <div class="montagem-cota-hint">Informe o diâmetro do guia e o diâmetro da válvula; a folga (Guia − Válvula) é calculada automaticamente.</div>
+
+                                <div class="cota-d-sublabel">Exaustão</div>
+                                <div class="cota-d-row">
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label for="lap-cota-d-guia-ex">Ø Guia (mm) *</label>
+                                        <input type="number" step="0.001" min="0" max="1000" id="lap-cota-d-guia-ex" placeholder="Ex: 11.020" oninput="calcularCotaDLapidacao()">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label for="lap-cota-d-valvula-ex">Ø Válvula (mm) *</label>
+                                        <input type="number" step="0.001" min="0" max="1000" id="lap-cota-d-valvula-ex" placeholder="Ex: 10.980" oninput="calcularCotaDLapidacao()">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label>Folga Calculada</label>
+                                        <div id="lap-cota-d-folga-ex" class="cota-d-folga-box">—</div>
+                                    </div>
+                                </div>
+
+                                <div class="cota-d-sublabel" style="margin-top: 12px;">Admissão</div>
+                                <div class="cota-d-row">
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label for="lap-cota-d-guia-ad">Ø Guia (mm) *</label>
+                                        <input type="number" step="0.001" min="0" max="1000" id="lap-cota-d-guia-ad" placeholder="Ex: 11.020" oninput="calcularCotaDLapidacao()">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label for="lap-cota-d-valvula-ad">Ø Válvula (mm) *</label>
+                                        <input type="number" step="0.001" min="0" max="1000" id="lap-cota-d-valvula-ad" placeholder="Ex: 10.980" oninput="calcularCotaDLapidacao()">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label>Folga Calculada</label>
+                                        <div id="lap-cota-d-folga-ad" class="cota-d-folga-box">—</div>
+                                    </div>
+                                </div>
+                                <div id="lap-cota-d-alerta" class="montagem-cota-alerta" style="display:none;"></div>
+                            </div>
+
+                            <div style="background: rgba(255,255,255,0.03); padding: 14px; border-radius: 8px; border: 1px solid var(--border-glass); margin-bottom: 14px;">
                                 <label style="font-size: 0.8rem; color: var(--text-muted); display: block; margin-bottom: 10px;">
                                     🔧 Registro de Retrabalho (Quando houver reprovação no vácuo):
                                 </label>
@@ -848,11 +904,16 @@
                                 </div>
                             </div>
 
+                            <div class="checkbox-group error-checkbox" style="margin-bottom: 14px;">
+                                <input type="checkbox" id="lap-condenado" onchange="toggleLapidacaoCondenado(this)">
+                                <label for="lap-condenado" style="color: #ef4444;">⚠️ Condenar Peça (Interferência da Cota E fora de medida / Irrecuperável)</label>
+                            </div>
+
                             <div class="form-group">
                                 <label for="lap-operador">Operador Responsável</label>
                                 <input type="text" id="lap-operador" maxlength="80" required placeholder="Ex: Carlos Lima">
                             </div>
-                            <button class="btn btn-primary" style="width:100%;" onclick="salvarLapidacao()">Registrar Teste de Vácuo ➔</button>
+                            <button class="btn btn-primary" style="width:100%;" onclick="salvarLapidacao()">Registrar Lapidação ➔</button>
                         </div>
                     </div>
                 </div>
@@ -863,7 +924,7 @@
                 <div class="panel glass">
                     <div class="panel-header">
                         <h3>🔧 Posto de Montagem</h3>
-                        <span>Checklist de montagem de Válvula (Exaustão/Admissão), Sede (Exaustão/Admissão) e Guia</span>
+                        <span>Checklist de montagem de Válvula, Sede, Guia e medição da Cota C (Exaustão e Admissão — mín. 2 mm)</span>
                     </div>
                     <div class="panel-body">
                         <div class="table-responsive">
@@ -933,6 +994,23 @@
                                         <label for="mont-guia-admissao">Admissão</label>
                                     </div>
                                 </div>
+                            </div>
+
+                            <!-- COTA C: Distância do Cabeçote para a Válvula -->
+                            <div class="montagem-group-card">
+                                <div class="montagem-group-title">📐 COTA C — Distância do Cabeçote para a Válvula</div>
+                                <div class="montagem-cota-hint">Informe separadamente os valores de Exaustão e Admissão. Valor mínimo obrigatório: <strong>2,00 mm</strong>.</div>
+                                <div class="montagem-check-row">
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label for="mont-cota-c-exaustao">Exaustão (mm) *</label>
+                                        <input type="number" step="0.01" min="2" max="1000" id="mont-cota-c-exaustao" required placeholder="Mín. 2.00" oninput="validarCotaCMontagem()">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label for="mont-cota-c-admissao">Admissão (mm) *</label>
+                                        <input type="number" step="0.01" min="2" max="1000" id="mont-cota-c-admissao" required placeholder="Mín. 2.00" oninput="validarCotaCMontagem()">
+                                    </div>
+                                </div>
+                                <div id="mont-cota-c-alerta" class="montagem-cota-alerta" style="display:none;"></div>
                             </div>
 
                             <div class="form-group" style="margin-top: 16px;">

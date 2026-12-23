@@ -129,6 +129,15 @@ def construir_e_salvar_relatorio(db: Session, cabecote: models.Cabecote) -> Dict
                 "status_retrabalho": cabecote.lapidacao_status_retrabalho,
                 "trocou_valvula": bool(cabecote.lapidacao_trocou_valvula),
                 "trocou_sede": bool(cabecote.lapidacao_trocou_sede),
+                "condenado": bool(cabecote.lapidacao_condenado),
+                "cota_e_exaustao": cabecote.lapidacao_cota_e_exaustao,
+                "cota_e_admissao": cabecote.lapidacao_cota_e_admissao,
+                "cota_d_guia_exaustao": cabecote.lapidacao_cota_d_guia_exaustao,
+                "cota_d_valvula_exaustao": cabecote.lapidacao_cota_d_valvula_exaustao,
+                "cota_d_folga_exaustao": cabecote.lapidacao_cota_d_folga_exaustao,
+                "cota_d_guia_admissao": cabecote.lapidacao_cota_d_guia_admissao,
+                "cota_d_valvula_admissao": cabecote.lapidacao_cota_d_valvula_admissao,
+                "cota_d_folga_admissao": cabecote.lapidacao_cota_d_folga_admissao,
                 "operador": cabecote.lapidacao_operador,
                 "data": cabecote.lapidacao_data.strftime("%d/%m/%Y %H:%M") if cabecote.lapidacao_data else None
             },
@@ -140,6 +149,8 @@ def construir_e_salvar_relatorio(db: Session, cabecote: models.Cabecote) -> Dict
                 "sede_admissao": bool(cabecote.montagem_sede_admissao),
                 "guia_exaustao": bool(cabecote.montagem_guia_exaustao),
                 "guia_admissao": bool(cabecote.montagem_guia_admissao),
+                "cota_c_exaustao": cabecote.montagem_cota_c_exaustao,
+                "cota_c_admissao": cabecote.montagem_cota_c_admissao,
                 "operador": cabecote.montagem_operador,
                 "data": cabecote.montagem_data.strftime("%d/%m/%Y %H:%M") if cabecote.montagem_data else None
             },
@@ -429,7 +440,11 @@ def registrar_faceamento(cabecote_id: int, input_data: schemas.FaceamentoInput, 
     return cabecote
 
 
-# 5. Registrar Lapidação (Confirmação do Vácuo: APR / REP + Fluxo Trocar Válvula -> Testar -> Trocar Sede)
+COTA_E_MAX_EXAUSTAO = 54.08
+COTA_E_MAX_ADMISSAO = 58.07
+
+
+# 5. Registrar Lapidação (Confirmação do Vácuo: APR / REP + Cota E + Cota D + Retrabalho/Condenação)
 @router.post("/lapidacao/{cabecote_id}", response_model=schemas.CabecoteResponse, dependencies=[Depends(requer_permissao("lapidacao"))])
 def registrar_lapidacao(cabecote_id: int, input_data: schemas.LapidacaoInput, db: Session = Depends(get_db)):
     cabecote = db.query(models.Cabecote).filter(models.Cabecote.id == cabecote_id).first()
@@ -443,7 +458,77 @@ def registrar_lapidacao(cabecote_id: int, input_data: schemas.LapidacaoInput, db
     if vacuo not in ["APR", "REP"]:
         raise HTTPException(status_code=400, detail="Confirmação do vácuo deve ser 'APR' (Aprovado) ou 'REP' (Reprovado).")
 
-    cabecote.lapidacao_confirmacao_vacuo = vacuo
+    condenado = bool(input_data.condenado)
+
+    # Validar Cota D (se preenchida para algum lado, guia deve ser >= válvula)
+    folga_exaustao = None
+    if input_data.cota_d_guia_exaustao is not None and input_data.cota_d_valvula_exaustao is not None:
+        if input_data.cota_d_guia_exaustao < input_data.cota_d_valvula_exaustao:
+            raise HTTPException(
+                status_code=400,
+                detail="Cota D (Exaustão) inválida: o diâmetro do guia deve ser maior ou igual ao diâmetro da válvula."
+            )
+        folga_exaustao = round(input_data.cota_d_guia_exaustao - input_data.cota_d_valvula_exaustao, 4)
+
+    folga_admissao = None
+    if input_data.cota_d_guia_admissao is not None and input_data.cota_d_valvula_admissao is not None:
+        if input_data.cota_d_guia_admissao < input_data.cota_d_valvula_admissao:
+            raise HTTPException(
+                status_code=400,
+                detail="Cota D (Admissão) inválida: o diâmetro do guia deve ser maior ou igual ao diâmetro da válvula."
+            )
+        folga_admissao = round(input_data.cota_d_guia_admissao - input_data.cota_d_valvula_admissao, 4)
+
+    # Para aprovação (APR sem condenação), Cota E e Cota D são obrigatórias e Cota E deve respeitar limites máximos
+    if not condenado and vacuo == "APR":
+        if input_data.cota_e_exaustao is None or input_data.cota_e_admissao is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Para aprovar a Lapidação, informe a Cota E (Alojamento Sede) de Exaustão e Admissão."
+            )
+
+        fora_interferencia = []
+        if input_data.cota_e_exaustao > COTA_E_MAX_EXAUSTAO:
+            fora_interferencia.append(f"Exaustão ({input_data.cota_e_exaustao:.2f} mm > máx. 54,08 mm)")
+        if input_data.cota_e_admissao > COTA_E_MAX_ADMISSAO:
+            fora_interferencia.append(f"Admissão ({input_data.cota_e_admissao:.2f} mm > máx. 58,07 mm)")
+        if fora_interferencia:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cota E fora de interferência ({', '.join(fora_interferencia)}). Não é permitido aprovar (APR) — reprove ou condene a peça."
+            )
+
+        if (
+            input_data.cota_d_guia_exaustao is None
+            or input_data.cota_d_valvula_exaustao is None
+            or input_data.cota_d_guia_admissao is None
+            or input_data.cota_d_valvula_admissao is None
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Para aprovar a Lapidação, informe os diâmetros de Guia e Válvula (Exaustão e Admissão) para cálculo da Cota D."
+            )
+
+    # Persistir medições informadas
+    if input_data.cota_e_exaustao is not None:
+        cabecote.lapidacao_cota_e_exaustao = input_data.cota_e_exaustao
+    if input_data.cota_e_admissao is not None:
+        cabecote.lapidacao_cota_e_admissao = input_data.cota_e_admissao
+    if input_data.cota_d_guia_exaustao is not None:
+        cabecote.lapidacao_cota_d_guia_exaustao = input_data.cota_d_guia_exaustao
+    if input_data.cota_d_valvula_exaustao is not None:
+        cabecote.lapidacao_cota_d_valvula_exaustao = input_data.cota_d_valvula_exaustao
+    if folga_exaustao is not None:
+        cabecote.lapidacao_cota_d_folga_exaustao = folga_exaustao
+    if input_data.cota_d_guia_admissao is not None:
+        cabecote.lapidacao_cota_d_guia_admissao = input_data.cota_d_guia_admissao
+    if input_data.cota_d_valvula_admissao is not None:
+        cabecote.lapidacao_cota_d_valvula_admissao = input_data.cota_d_valvula_admissao
+    if folga_admissao is not None:
+        cabecote.lapidacao_cota_d_folga_admissao = folga_admissao
+
+    cabecote.lapidacao_confirmacao_vacuo = "REP" if condenado else vacuo
+    cabecote.lapidacao_condenado = condenado
     cabecote.lapidacao_data = datetime.datetime.utcnow()
     cabecote.lapidacao_operador = input_data.operador
 
@@ -452,10 +537,29 @@ def registrar_lapidacao(cabecote_id: int, input_data: schemas.LapidacaoInput, db
     if input_data.trocou_sede:
         cabecote.lapidacao_trocou_sede = True
 
-    if vacuo == "APR":
+    detalhes_medidas = []
+    if cabecote.lapidacao_cota_e_exaustao is not None or cabecote.lapidacao_cota_e_admissao is not None:
+        ex_txt = f"{cabecote.lapidacao_cota_e_exaustao:.2f} mm" if cabecote.lapidacao_cota_e_exaustao is not None else "—"
+        ad_txt = f"{cabecote.lapidacao_cota_e_admissao:.2f} mm" if cabecote.lapidacao_cota_e_admissao is not None else "—"
+        detalhes_medidas.append(f"Cota E: Ex {ex_txt} / Ad {ad_txt}")
+    if cabecote.lapidacao_cota_d_folga_exaustao is not None or cabecote.lapidacao_cota_d_folga_admissao is not None:
+        fex_txt = f"{cabecote.lapidacao_cota_d_folga_exaustao:.3f} mm" if cabecote.lapidacao_cota_d_folga_exaustao is not None else "—"
+        fad_txt = f"{cabecote.lapidacao_cota_d_folga_admissao:.3f} mm" if cabecote.lapidacao_cota_d_folga_admissao is not None else "—"
+        detalhes_medidas.append(f"Cota D (Folga): Ex {fex_txt} / Ad {fad_txt}")
+    sufixo_medidas = f" | {' | '.join(detalhes_medidas)}" if detalhes_medidas else ""
+
+    if condenado:
+        cabecote.lapidacao_concluida = False
+        cabecote.lapidacao_status_retrabalho = "CONDENADO"
+        cabecote.status_etapa = "CONDENADO"
+        prox = "CONDENADO"
+        lote_atual = db.query(models.Lote).filter(models.Lote.id == cabecote.lote_id).first()
+        cliente = lote_atual.cliente_nome if lote_atual else "Desconhecido"
+        msg_mov = f"Cabeçote CONDENADO na Lapidação (Interferência fora de medida / Irrecuperável{sufixo_medidas}). Solicitar reposição ao cliente {cliente}."
+    elif vacuo == "APR":
         cabecote.lapidacao_concluida = True
         cabecote.lapidacao_status_retrabalho = "APROVADO"
-        prox = obter_proxima_etapa(cabecote, "LAPIDACAO")
+        prox = obter_proxima_etapa(cabecote, "LAPIDACAO", db)
         cabecote.status_etapa = prox
 
         detalhes_troca = []
@@ -465,7 +569,7 @@ def registrar_lapidacao(cabecote_id: int, input_data: schemas.LapidacaoInput, db
             detalhes_troca.append("Sede trocada")
         complemento = f" ({', '.join(detalhes_troca)})" if detalhes_troca else ""
 
-        msg_mov = f"Lapidação APROVADA no teste de vácuo (APR){complemento}."
+        msg_mov = f"Lapidação APROVADA no teste de vácuo (APR){complemento}{sufixo_medidas}."
     else:
         # Reprovado no teste de vácuo (REP)
         tentativas = (cabecote.lapidacao_tentativas_reprovadas or 0) + 1
@@ -475,10 +579,10 @@ def registrar_lapidacao(cabecote_id: int, input_data: schemas.LapidacaoInput, db
 
         if tentativas == 1:
             cabecote.lapidacao_status_retrabalho = "TROCAR_VALVULA"
-            msg_mov = "Teste de Vácuo REPROVADO (1ª vez). Ação obrigatória: TROCAR VÁLVULA e TESTAR novamente."
+            msg_mov = f"Teste de Vácuo REPROVADO (1ª vez). Ação obrigatória: TROCAR VÁLVULA e TESTAR novamente{sufixo_medidas}."
         else:
             cabecote.lapidacao_status_retrabalho = "TROCAR_SEDE"
-            msg_mov = f"Teste de Vácuo REPROVADO novamente ({tentativas}ª vez após troca de válvula). Ação obrigatória: TROCAR SEDE e realizar novo teste."
+            msg_mov = f"Teste de Vácuo REPROVADO novamente ({tentativas}ª vez após troca de válvula). Ação obrigatória: TROCAR SEDE e realizar novo teste{sufixo_medidas}."
 
     mov = models.Movimentacao(
         lote_id=cabecote.lote_id,
@@ -490,13 +594,13 @@ def registrar_lapidacao(cabecote_id: int, input_data: schemas.LapidacaoInput, db
     )
     db.add(mov)
     db.commit()
-    if prox == "PRONTO":
+    if prox in ["PRONTO", "CONDENADO"]:
         verificar_fechamento_lote(db, cabecote.lote_id)
     db.refresh(cabecote)
     return cabecote
 
 
-# 6. Registrar Montagem (Checkboxes: Válvula [Exaustão, Admissão], Sede [Exaustão, Admissão], Guia [Exaustão, Admissão])
+# 6. Registrar Montagem (Checkboxes: Válvula, Sede, Guia + Cota C Exaustão/Admissão >= 2mm)
 @router.post("/montagem/{cabecote_id}", response_model=schemas.CabecoteResponse, dependencies=[Depends(requer_permissao("montagem"))])
 def registrar_montagem(cabecote_id: int, input_data: schemas.MontagemInput, db: Session = Depends(get_db)):
     cabecote = db.query(models.Cabecote).filter(models.Cabecote.id == cabecote_id).first()
@@ -506,6 +610,17 @@ def registrar_montagem(cabecote_id: int, input_data: schemas.MontagemInput, db: 
     if cabecote.status_etapa != "MONTAGEM":
         raise HTTPException(status_code=400, detail="O cabeçote não está na etapa de Montagem.")
 
+    if input_data.cota_c_exaustao < 2.0 or input_data.cota_c_admissao < 2.0:
+        campos_invalidos = []
+        if input_data.cota_c_exaustao < 2.0:
+            campos_invalidos.append(f"Exaustão ({input_data.cota_c_exaustao:.2f} mm)")
+        if input_data.cota_c_admissao < 2.0:
+            campos_invalidos.append(f"Admissão ({input_data.cota_c_admissao:.2f} mm)")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cota C (Distância do Cabeçote para a Válvula) deve ser de no mínimo 2,00 mm. Valor inválido em: {', '.join(campos_invalidos)}."
+        )
+
     cabecote.montagem_concluida = True
     cabecote.montagem_valvula_exaustao = input_data.valvula_exaustao
     cabecote.montagem_valvula_admissao = input_data.valvula_admissao
@@ -513,6 +628,8 @@ def registrar_montagem(cabecote_id: int, input_data: schemas.MontagemInput, db: 
     cabecote.montagem_sede_admissao = input_data.sede_admissao
     cabecote.montagem_guia_exaustao = input_data.guia_exaustao
     cabecote.montagem_guia_admissao = input_data.guia_admissao
+    cabecote.montagem_cota_c_exaustao = input_data.cota_c_exaustao
+    cabecote.montagem_cota_c_admissao = input_data.cota_c_admissao
     cabecote.montagem_data = datetime.datetime.utcnow()
     cabecote.montagem_operador = input_data.operador
 
@@ -536,6 +653,7 @@ def registrar_montagem(cabecote_id: int, input_data: schemas.MontagemInput, db: 
         itens.append(f"Guia ({', '.join(g)})")
 
     resumo_itens = ", ".join(itens) if itens else "Componentes padrão"
+    resumo_cota_c = f"Cota C (Cabeçote-Válvula): Exaustão {input_data.cota_c_exaustao:.2f} mm | Admissão {input_data.cota_c_admissao:.2f} mm"
 
     mov = models.Movimentacao(
         lote_id=cabecote.lote_id,
@@ -543,7 +661,7 @@ def registrar_montagem(cabecote_id: int, input_data: schemas.MontagemInput, db: 
         estagio_origem="MONTAGEM",
         estagio_destino="QUALIDADE",
         operador=input_data.operador,
-        descricao=f"Montagem concluída: {resumo_itens}. Encaminhado para Qualidade."
+        descricao=f"Montagem concluída: {resumo_itens}. {resumo_cota_c}. Encaminhado para Qualidade."
     )
     db.add(mov)
     db.commit()
