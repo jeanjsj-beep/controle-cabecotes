@@ -101,7 +101,7 @@ const ROOM_CONFIGS = {
     ESTANQUEIDADE: { title: "Estanqueidade",         icon: "💧", nav: "estanqueidade", desc: "Teste de pressão aplicada, foto e checkbox" },
     FACEAMENTO:    { title: "Faceamento (Retífica)", icon: "📐", nav: "faceamento",    desc: "Medida inicial e medida final da face" },
     LAPIDACAO:     { title: "Lapidação & Vácuo",     icon: "💎", nav: "lapidacao",     desc: "Confirmação do vácuo (APR/REP) e retrabalho" },
-    MONTAGEM:      { title: "Montagem",              icon: "🔧", nav: "montagem",      desc: "Válvula, Sede e Guia (Exaustão / Admissão)" },
+    MONTAGEM:      { title: "Montagem",              icon: "🔧", nav: "montagem",      desc: "Válvula, Sede, Guia e Cota C (Exaustão / Admissão)" },
     QUALIDADE:     { title: "Qualidade & Relatório", icon: "🛡️", nav: "qualidade",     desc: "Fotos de inspeção e emissão do relatório PDF" },
     PINTURA:       { title: "Pintura",               icon: "🎨", nav: "pintura",       desc: "Acabamento final e registro fotográfico" },
     PRONTO:        { title: "Expedição Final",       icon: "🚚", nav: "expedicao",     desc: "Lotes prontos (Foto, Nota, Veículo, Motorista)" },
@@ -339,7 +339,7 @@ function navigate(screenName) {
         estanqueidade: { title: "💧 Posto de Estanqueidade", subtitle: "Registro de foto, checkbox e pressão aplicada no cabeçote" },
         faceamento:    { title: "📐 Posto de Faceamento", subtitle: "Registro de Medida Inicial e Medida Final" },
         lapidacao:     { title: "💎 Posto de Lapidação & Vácuo", subtitle: "Confirmação do vácuo (APR / REP) e retrabalho de Válvula / Sede" },
-        montagem:      { title: "🔧 Posto de Montagem", subtitle: "Checklist de Válvula, Sede e Guia (Exaustão e Admissão)" },
+        montagem:      { title: "🔧 Posto de Montagem", subtitle: "Checklist de Válvula, Sede, Guia e Cota C (Exaustão e Admissão — mín. 2 mm)" },
         qualidade:     { title: "🛡️ Controle de Qualidade", subtitle: "Fotos da inspeção e salvamento do Relatório Técnico Individual" },
         pintura:       { title: "🎨 Posto de Pintura", subtitle: "Registro fotográfico da pintura e envio para expedição" },
         expedicao:     { title: "🚚 Expedição & Saída", subtitle: "Despacho com Foto, Número da Nota, Veículo e Motorista" },
@@ -683,7 +683,12 @@ async function openSalaModal(etapaKey) {
             if (p.face_concluido) params.push(`📐 Face: ${p.face_altura_entrada}➔${p.face_altura_saida}mm`);
             if (p.lapidacao_concluida) params.push(`💎 Vácuo: ${p.lapidacao_confirmacao_vacuo || 'APR'}`);
             else if (p.lapidacao_status_retrabalho) params.push(`⚠️ Lapidação: ${p.lapidacao_status_retrabalho}`);
-            if (p.montagem_concluida) params.push("🔧 Montado");
+            if (p.montagem_concluida) {
+                const cotaInfo = (p.montagem_cota_c_exaustao != null && p.montagem_cota_c_admissao != null)
+                    ? ` (Cota C: Ex ${Number(p.montagem_cota_c_exaustao).toFixed(2)}mm / Ad ${Number(p.montagem_cota_c_admissao).toFixed(2)}mm)`
+                    : "";
+                params.push(`🔧 Montado${cotaInfo}`);
+            }
             if (p.qualidade_aprovada) params.push("🛡️ Qualidade Ok");
             if (p.pintura_concluida) params.push("🎨 Pintado");
 
@@ -1508,7 +1513,38 @@ async function salvarLapidacao() {
     }
 }
 
-// 6. Ações Montagem (Válvula Ex/Ad, Sede Ex/Ad, Guia Ex/Ad)
+// 6. Ações Montagem (Válvula Ex/Ad, Sede Ex/Ad, Guia Ex/Ad + Cota C Ex/Ad >= 2mm)
+function validarCotaCMontagem() {
+    const inputEx = document.getElementById("mont-cota-c-exaustao");
+    const inputAd = document.getElementById("mont-cota-c-admissao");
+    const alerta = document.getElementById("mont-cota-c-alerta");
+    if (!inputEx || !inputAd || !alerta) return true;
+
+    const valEx = inputEx.value.trim();
+    const valAd = inputAd.value.trim();
+    const numEx = valEx === "" ? null : parseFloat(valEx);
+    const numAd = valAd === "" ? null : parseFloat(valAd);
+
+    const exInvalido = numEx !== null && (isNaN(numEx) || numEx < 2);
+    const adInvalido = numAd !== null && (isNaN(numAd) || numAd < 2);
+
+    inputEx.classList.toggle("input-invalid", exInvalido);
+    inputAd.classList.toggle("input-invalid", adInvalido);
+
+    if (exInvalido || adInvalido) {
+        const erros = [];
+        if (exInvalido) erros.push("Exaustão");
+        if (adInvalido) erros.push("Admissão");
+        alerta.textContent = `⚠️ Cota C abaixo do mínimo permitido (2,00 mm) em: ${erros.join(" e ")}.`;
+        alerta.style.display = "block";
+        return false;
+    }
+
+    alerta.textContent = "";
+    alerta.style.display = "none";
+    return true;
+}
+
 function abrirMontagemModal(id) {
     currentCabecoteId = id;
     document.getElementById("mont-valvula-exaustao").checked = true;
@@ -1517,6 +1553,9 @@ function abrirMontagemModal(id) {
     document.getElementById("mont-sede-admissao").checked = true;
     document.getElementById("mont-guia-exaustao").checked = true;
     document.getElementById("mont-guia-admissao").checked = true;
+    document.getElementById("mont-cota-c-exaustao").value = "";
+    document.getElementById("mont-cota-c-admissao").value = "";
+    validarCotaCMontagem();
     document.getElementById("montagem-operador").value = currentUser ? currentUser.nome_completo : "";
     openModal("modal-montagem");
 }
@@ -1528,8 +1567,17 @@ async function salvarMontagem() {
     const sede_admissao = document.getElementById("mont-sede-admissao").checked;
     const guia_exaustao = document.getElementById("mont-guia-exaustao").checked;
     const guia_admissao = document.getElementById("mont-guia-admissao").checked;
+    const cota_c_exaustao = parseFloat(document.getElementById("mont-cota-c-exaustao").value);
+    const cota_c_admissao = parseFloat(document.getElementById("mont-cota-c-admissao").value);
     const operador = document.getElementById("montagem-operador").value.trim();
 
+    if (isNaN(cota_c_exaustao) || isNaN(cota_c_admissao)) {
+        return showToast("Informe os valores da Cota C para Exaustão e Admissão (mín. 2,00 mm).", "warning");
+    }
+    if (cota_c_exaustao < 2 || cota_c_admissao < 2) {
+        validarCotaCMontagem();
+        return showToast("A Cota C (Distância do Cabeçote para a Válvula) deve ser de no mínimo 2,00 mm para Exaustão e Admissão.", "error");
+    }
     if (!operador) return showToast("Informe o operador responsável.", "warning");
 
     try {
@@ -1543,6 +1591,8 @@ async function salvarMontagem() {
                 sede_admissao,
                 guia_exaustao,
                 guia_admissao,
+                cota_c_exaustao,
+                cota_c_admissao,
                 operador
             })
         });
@@ -1551,6 +1601,10 @@ async function salvarMontagem() {
             showToast("Montagem registrada com sucesso! Enviado para Qualidade.");
             closeModal("modal-montagem");
             loadEtapaList('MONTAGEM', 'montagem-list');
+        } else {
+            const errData = await res.json().catch(() => ({}));
+            const msg = typeof errData.detail === "string" ? errData.detail : "Erro ao registrar montagem.";
+            showToast(msg, "error");
         }
     } catch (err) {
         showToast("Erro ao registrar montagem.", "error");
@@ -1998,6 +2052,7 @@ async function abrirRelatorioIndividualModal(cabecoteId) {
                         <div><strong>Válvula:</strong> [${et.montagem?.valvula_exaustao ? 'X' : ' '}] Exaustão &nbsp; [${et.montagem?.valvula_admissao ? 'X' : ' '}] Admissão</div>
                         <div><strong>Sede:</strong> [${et.montagem?.sede_exaustao ? 'X' : ' '}] Exaustão &nbsp; [${et.montagem?.sede_admissao ? 'X' : ' '}] Admissão</div>
                         <div><strong>Guia:</strong> [${et.montagem?.guia_exaustao ? 'X' : ' '}] Exaustão &nbsp; [${et.montagem?.guia_admissao ? 'X' : ' '}] Admissão</div>
+                        <div><strong>Cota C (Dist. Cabeçote ➔ Válvula, mín. 2 mm):</strong> Exaustão: ${escapeHtml(et.montagem?.cota_c_exaustao != null ? Number(et.montagem.cota_c_exaustao).toFixed(2) + ' mm' : '—')} &nbsp;|&nbsp; Admissão: ${escapeHtml(et.montagem?.cota_c_admissao != null ? Number(et.montagem.cota_c_admissao).toFixed(2) + ' mm' : '—')}</div>
                         <div><strong>Operador:</strong> ${escapeHtml(et.montagem?.operador || '—')} (${escapeHtml(et.montagem?.data || '—')})</div>
                     </div>
                 </div>

@@ -122,6 +122,8 @@ class Cabecote(Base):
     montagem_sede_admissao = Column(Boolean, default=False)
     montagem_guia_exaustao = Column(Boolean, default=False)
     montagem_guia_admissao = Column(Boolean, default=False)
+    montagem_cota_c_exaustao = Column(Float, nullable=True) # Cota C: Distância Cabeçote-Válvula Exaustão (mm, mín. 2mm)
+    montagem_cota_c_admissao = Column(Float, nullable=True) # Cota C: Distância Cabeçote-Válvula Admissão (mm, mín. 2mm)
     montagem_data = Column(DateTime, nullable=True)
     montagem_operador = Column(String, nullable=True)
 

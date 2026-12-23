@@ -149,6 +149,8 @@ class CabecoteResponse(CabecoteBase):
     montagem_sede_admissao: Optional[bool] = False
     montagem_guia_exaustao: Optional[bool] = False
     montagem_guia_admissao: Optional[bool] = False
+    montagem_cota_c_exaustao: Optional[float] = None
+    montagem_cota_c_admissao: Optional[float] = None
     montagem_data: Optional[datetime] = None
     montagem_operador: Optional[str] = None
 
@@ -259,6 +261,8 @@ class MontagemInput(BaseModel):
     sede_admissao: bool = False
     guia_exaustao: bool = False
     guia_admissao: bool = False
+    cota_c_exaustao: Medida
+    cota_c_admissao: Medida
     operador: Texto(80, 1)
 
 class QualidadeInput(BaseModel):

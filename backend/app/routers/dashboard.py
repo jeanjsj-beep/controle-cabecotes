@@ -244,6 +244,8 @@ def obter_detalhes_sala(nome_etapa: str, db: Session = Depends(get_db)):
             "lapidacao_confirmacao_vacuo": c.lapidacao_confirmacao_vacuo,
             "lapidacao_status_retrabalho": c.lapidacao_status_retrabalho,
             "montagem_concluida": c.montagem_concluida,
+            "montagem_cota_c_exaustao": c.montagem_cota_c_exaustao,
+            "montagem_cota_c_admissao": c.montagem_cota_c_admissao,
             "qualidade_aprovada": c.qualidade_aprovada,
             "relatorio_gerado": c.relatorio_gerado,
             "pintura_concluida": c.pintura_concluida,

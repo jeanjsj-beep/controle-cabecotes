@@ -140,6 +140,8 @@ def construir_e_salvar_relatorio(db: Session, cabecote: models.Cabecote) -> Dict
                 "sede_admissao": bool(cabecote.montagem_sede_admissao),
                 "guia_exaustao": bool(cabecote.montagem_guia_exaustao),
                 "guia_admissao": bool(cabecote.montagem_guia_admissao),
+                "cota_c_exaustao": cabecote.montagem_cota_c_exaustao,
+                "cota_c_admissao": cabecote.montagem_cota_c_admissao,
                 "operador": cabecote.montagem_operador,
                 "data": cabecote.montagem_data.strftime("%d/%m/%Y %H:%M") if cabecote.montagem_data else None
             },
@@ -496,7 +498,7 @@ def registrar_lapidacao(cabecote_id: int, input_data: schemas.LapidacaoInput, db
     return cabecote
 
 
-# 6. Registrar Montagem (Checkboxes: Válvula [Exaustão, Admissão], Sede [Exaustão, Admissão], Guia [Exaustão, Admissão])
+# 6. Registrar Montagem (Checkboxes: Válvula, Sede, Guia + Cota C Exaustão/Admissão >= 2mm)
 @router.post("/montagem/{cabecote_id}", response_model=schemas.CabecoteResponse, dependencies=[Depends(requer_permissao("montagem"))])
 def registrar_montagem(cabecote_id: int, input_data: schemas.MontagemInput, db: Session = Depends(get_db)):
     cabecote = db.query(models.Cabecote).filter(models.Cabecote.id == cabecote_id).first()
@@ -506,6 +508,17 @@ def registrar_montagem(cabecote_id: int, input_data: schemas.MontagemInput, db: 
     if cabecote.status_etapa != "MONTAGEM":
         raise HTTPException(status_code=400, detail="O cabeçote não está na etapa de Montagem.")
 
+    if input_data.cota_c_exaustao < 2.0 or input_data.cota_c_admissao < 2.0:
+        campos_invalidos = []
+        if input_data.cota_c_exaustao < 2.0:
+            campos_invalidos.append(f"Exaustão ({input_data.cota_c_exaustao:.2f} mm)")
+        if input_data.cota_c_admissao < 2.0:
+            campos_invalidos.append(f"Admissão ({input_data.cota_c_admissao:.2f} mm)")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cota C (Distância do Cabeçote para a Válvula) deve ser de no mínimo 2,00 mm. Valor inválido em: {', '.join(campos_invalidos)}."
+        )
+
     cabecote.montagem_concluida = True
     cabecote.montagem_valvula_exaustao = input_data.valvula_exaustao
     cabecote.montagem_valvula_admissao = input_data.valvula_admissao
@@ -513,6 +526,8 @@ def registrar_montagem(cabecote_id: int, input_data: schemas.MontagemInput, db: 
     cabecote.montagem_sede_admissao = input_data.sede_admissao
     cabecote.montagem_guia_exaustao = input_data.guia_exaustao
     cabecote.montagem_guia_admissao = input_data.guia_admissao
+    cabecote.montagem_cota_c_exaustao = input_data.cota_c_exaustao
+    cabecote.montagem_cota_c_admissao = input_data.cota_c_admissao
     cabecote.montagem_data = datetime.datetime.utcnow()
     cabecote.montagem_operador = input_data.operador
 
@@ -536,6 +551,7 @@ def registrar_montagem(cabecote_id: int, input_data: schemas.MontagemInput, db: 
         itens.append(f"Guia ({', '.join(g)})")
 
     resumo_itens = ", ".join(itens) if itens else "Componentes padrão"
+    resumo_cota_c = f"Cota C (Cabeçote-Válvula): Exaustão {input_data.cota_c_exaustao:.2f} mm | Admissão {input_data.cota_c_admissao:.2f} mm"
 
     mov = models.Movimentacao(
         lote_id=cabecote.lote_id,
@@ -543,7 +559,7 @@ def registrar_montagem(cabecote_id: int, input_data: schemas.MontagemInput, db: 
         estagio_origem="MONTAGEM",
         estagio_destino="QUALIDADE",
         operador=input_data.operador,
-        descricao=f"Montagem concluída: {resumo_itens}. Encaminhado para Qualidade."
+        descricao=f"Montagem concluída: {resumo_itens}. {resumo_cota_c}. Encaminhado para Qualidade."
     )
     db.add(mov)
     db.commit()

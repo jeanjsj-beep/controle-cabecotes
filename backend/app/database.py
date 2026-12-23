@@ -136,6 +136,8 @@ def get_db():
 _COLUNAS_MIGRACAO = [
     ("usuarios", "token_version", "INTEGER NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
     ("usuarios", "must_change_password", "BOOLEAN NOT NULL DEFAULT 0", "BOOLEAN NOT NULL DEFAULT FALSE"),
+    ("cabecotes", "montagem_cota_c_exaustao", "REAL", "DOUBLE PRECISION"),
+    ("cabecotes", "montagem_cota_c_admissao", "REAL", "DOUBLE PRECISION"),
 ]
 
 

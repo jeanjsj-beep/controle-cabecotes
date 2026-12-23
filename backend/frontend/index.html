@@ -863,7 +863,7 @@
                 <div class="panel glass">
                     <div class="panel-header">
                         <h3>🔧 Posto de Montagem</h3>
-                        <span>Checklist de montagem de Válvula (Exaustão/Admissão), Sede (Exaustão/Admissão) e Guia</span>
+                        <span>Checklist de montagem de Válvula, Sede, Guia e medição da Cota C (Exaustão e Admissão — mín. 2 mm)</span>
                     </div>
                     <div class="panel-body">
                         <div class="table-responsive">
@@ -933,6 +933,23 @@
                                         <label for="mont-guia-admissao">Admissão</label>
                                     </div>
                                 </div>
+                            </div>
+
+                            <!-- COTA C: Distância do Cabeçote para a Válvula -->
+                            <div class="montagem-group-card">
+                                <div class="montagem-group-title">📐 COTA C — Distância do Cabeçote para a Válvula</div>
+                                <div class="montagem-cota-hint">Informe separadamente os valores de Exaustão e Admissão. Valor mínimo obrigatório: <strong>2,00 mm</strong>.</div>
+                                <div class="montagem-check-row">
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label for="mont-cota-c-exaustao">Exaustão (mm) *</label>
+                                        <input type="number" step="0.01" min="2" max="1000" id="mont-cota-c-exaustao" required placeholder="Mín. 2.00" oninput="validarCotaCMontagem()">
+                                    </div>
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label for="mont-cota-c-admissao">Admissão (mm) *</label>
+                                        <input type="number" step="0.01" min="2" max="1000" id="mont-cota-c-admissao" required placeholder="Mín. 2.00" oninput="validarCotaCMontagem()">
+                                    </div>
+                                </div>
+                                <div id="mont-cota-c-alerta" class="montagem-cota-alerta" style="display:none;"></div>
                             </div>
 
                             <div class="form-group" style="margin-top: 16px;">
