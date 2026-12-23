@@ -31,6 +31,11 @@ body {
     overflow-x: hidden;
 }
 
+body.modal-open {
+    overflow: hidden;
+    overscroll-behavior: none;
+}
+
 /* App container grid */
 .app-container {
     display: grid;
@@ -506,19 +511,25 @@ body {
 .badge-danger { background-color: rgba(239, 68, 68, 0.1); color: var(--danger); }
 
 /* Modals */
+@keyframes modalFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
 .modal {
     display: none;
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    background-color: rgba(0, 0, 0, 0.6);
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.72);
     backdrop-filter: blur(4px);
-    z-index: 1000;
+    z-index: 2800;
     align-items: center;
     justify-content: center;
-    animation: fadeIn 0.2s ease;
+    padding: max(12px, env(safe-area-inset-top, 0px)) 12px max(12px, env(safe-area-inset-bottom, 0px)) 12px;
+    overscroll-behavior: contain;
+    animation: modalFadeIn 0.2s ease;
 }
 
 .modal.active {
@@ -528,9 +539,11 @@ body {
 .modal-content {
     width: 90%;
     max-width: 500px;
-    padding: 24px;
-    max-height: 90vh;
-    overflow-y: auto;
+    padding: 20px 24px;
+    max-height: calc(100dvh - 32px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
 }
 
 .modal-header {
@@ -539,7 +552,22 @@ body {
     align-items: center;
     border-bottom: 1px solid var(--border-glass);
     padding-bottom: 12px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
+    flex-shrink: 0;
+    gap: 10px;
+}
+
+.modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-right: 2px;
+}
+
+.modal-footer {
+    flex-shrink: 0;
 }
 
 .close-btn {
@@ -548,6 +576,13 @@ body {
     font-size: 1.5rem;
     color: var(--text-muted);
     cursor: pointer;
+    min-width: 36px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    flex-shrink: 0;
 }
 
 .close-btn:hover {
@@ -590,7 +625,7 @@ body {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    z-index: 2000;
+    z-index: 3500;
 }
 
 .toast {
@@ -642,9 +677,14 @@ body {
         width: 100% !important;
         max-height: none !important;
         overflow: visible !important;
+        display: block !important;
         box-shadow: none !important;
         border: none !important;
         padding: 0 !important;
+    }
+    .modal.print-active .modal-body {
+        overflow: visible !important;
+        max-height: none !important;
     }
     .modal-header .close-btn, .modal-footer, .no-print {
         display: none !important;
@@ -1950,20 +1990,25 @@ input.input-invalid {
 
     /* Modais adaptados para tela de celular */
     .modal {
-        padding: 8px;
-        align-items: flex-end;
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 8px calc(10px + env(safe-area-inset-bottom, 0px)) 8px;
+        align-items: center;
     }
 
     .modal-content {
         width: 100% !important;
         max-width: 100% !important;
-        max-height: 90dvh;
+        max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
         padding: 16px 14px;
-        border-radius: 16px 16px 12px 12px;
+        border-radius: 16px;
+    }
+
+    .modal-body {
+        padding-bottom: 16px;
     }
 
     .modal-header h3 {
-        font-size: 1rem;
+        font-size: 0.96rem;
+        line-height: 1.25;
     }
 
     .sala-modal-summary-bar {
